@@ -501,7 +501,9 @@ class DataTable
                 $columnExpression = new CondNot(new Between($columnName, new Number($value1), new Number($value2)));
                 break;
             case FilterMatchMode::whereIn:
-                if ($field->source->is(FieldType::jsonArray)) {
+                // `$field` is null when this runs inside a `relation_many` filter's `whereHas`:
+                // that call is made with the related table's qualified column, which no field declares.
+                if ($field?->source?->is(FieldType::jsonArray)) {
                     $columnExpression = function (Builder $q) use ($columnName, $value) {
                         foreach ($value as $v) {
                             $q->whereJsonContains($columnName, $v);
@@ -512,7 +514,7 @@ class DataTable
                 }
                 break;
             case FilterMatchMode::whereNotIn:
-                if ($field->source->is(FieldType::jsonArray)) {
+                if ($field?->source?->is(FieldType::jsonArray)) {
                     $columnExpression = function (Builder $q) use ($columnName, $value) {
                         foreach ($value as $v) {
                             $q->whereJsonDoesntContain($columnName, $v);

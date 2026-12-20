@@ -4,6 +4,7 @@ namespace HassanDomeDenea\HddLaravelHelpers\Tests;
 
 use HassanDomeDenea\HddLaravelHelpers\HddLaravelHelpersServiceProvider;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Kirschbaum\PowerJoins\PowerJoinsServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 use Spatie\LaravelData\LaravelDataServiceProvider;
 use Spatie\QueryBuilder\QueryBuilderServiceProvider;
@@ -25,6 +26,8 @@ class TestCase extends Orchestra
             // Data tables answer with a `Data` object, which needs the package's own config.
             LaravelDataServiceProvider::class,
             QueryBuilderServiceProvider::class,
+            // Data tables join a column's relation by name through power-joins.
+            PowerJoinsServiceProvider::class,
             HddLaravelHelpersServiceProvider::class,
         ];
     }

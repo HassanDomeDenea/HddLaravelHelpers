@@ -3,6 +3,7 @@
 namespace HassanDomeDenea\HddLaravelHelpers\PrimeVueDataTableBackend;
 
 use Carbon\Carbon;
+use Closure;
 use DB;
 use Exception;
 use HassanDomeDenea\HddLaravelHelpers\BaseModel;
@@ -19,6 +20,7 @@ use HassanDomeDenea\HddLaravelHelpers\QueryComparisons\Like;
 use HassanDomeDenea\HddLaravelHelpers\QueryComparisons\NotIn;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOneOrManyThrough;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\MySqlConnection;
@@ -225,6 +227,28 @@ class DataTable
     }
 
     /**
+     * The power-joins callback that gives a column's relation the alias the column is addressed by.
+     *
+     * A through relation joins two tables, and power-joins reads a single callback as the alias of
+     * the first one, the intermediate table: the far table the column names stays unaliased, the
+     * intermediate table's soft-delete check keeps its bare table name, and the query fails. Keyed by
+     * table instead, the far table takes the alias and the intermediate table gets one of its own.
+     *
+     * @return Closure(PowerJoinClause): PowerJoinClause|array<string, Closure(PowerJoinClause): PowerJoinClause>
+     */
+    private function joinAliasCallback(Relation $relation, string $alias): Closure|array
+    {
+        if ($relation instanceof HasOneOrManyThrough) {
+            return [
+                $relation->getParent()->getTable() => fn (PowerJoinClause $join) => $join->as($alias.'_through'),
+                $relation->getRelated()->getTable() => fn (PowerJoinClause $join) => $join->as($alias),
+            ];
+        }
+
+        return fn (PowerJoinClause $join) => $join->as($alias);
+    }
+
+    /**
      * @param Builder<TModel> $query
      */
     private function processJoinsAndRelations(Builder|\Spatie\QueryBuilder\QueryBuilder|Relation $query): void
@@ -243,9 +267,10 @@ class DataTable
                     if(method_exists($currentParent,$camelJoinNameAlias.'OnJoin')){
                         $customJoinCalls[$camelJoinNameAlias] = [clone $currentParent, $camelJoinNameAlias.'OnJoin', [$query,$joinNameAlias,...$lastJoinNameAlias ? [$lastJoinNameAlias] : []]];
                     }
-                    $currentParent = $currentParent->{$camelJoinNameAlias}()->getRelated();
+                    $relation = $currentParent->{$camelJoinNameAlias}();
+                    $currentParent = $relation->getRelated();
                     if(empty($customJoinCalls)){
-                        $joinNamesAliases[$camelJoinNameAlias] = fn($join2) => $join2->as($joinNameAlias);
+                        $joinNamesAliases[$camelJoinNameAlias] = $this->joinAliasCallback($relation, $joinNameAlias);
                     }
                     $lastJoinNameAlias = $joinNameAlias;
                 }
@@ -262,7 +287,7 @@ class DataTable
                 if(method_exists($currentParent,$camelJoinNameAlias.'OnJoin')){
                     $customJoinCalls[$camelJoinNameAlias] = [clone $currentParent, $camelJoinNameAlias.'OnJoin', [$query,$joinName]];
                 }else{
-                    $query->leftJoinRelationship($camelJoinNameAlias, fn(PowerJoinClause $join) => $join->as($joinName), morphable: $this->joinsMorphableTo[$join] ?? null);
+                    $query->leftJoinRelationship($camelJoinNameAlias, $this->joinAliasCallback($currentParent->{$camelJoinNameAlias}(), $joinName), morphable: $this->joinsMorphableTo[$join] ?? null);
                 }
             }
         }
